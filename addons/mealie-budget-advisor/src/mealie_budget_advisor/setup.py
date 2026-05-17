@@ -18,8 +18,12 @@ class MealieSetup:
     """Creates the Budget Advisor placeholder recipe + Addon cookbook."""
 
     def __init__(self, mealie_base_url: str, mealie_api_key: str):
-        # Ensure mealie_base_url does not end with /api
-        base_url = mealie_base_url.rstrip("/")
+        # Prefer internal Docker URL for container-to-container communication
+        internal_url = os.environ.get("MEALIE_INTERNAL_URL", "")
+        if internal_url:
+            base_url = internal_url.rstrip("/")
+        else:
+            base_url = mealie_base_url.rstrip("/")
         if base_url.endswith("/api"):
             base_url = base_url[:-4]
         self.mealie_base_url = base_url
