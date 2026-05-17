@@ -19,6 +19,7 @@ Exemple pour mai 2025 :
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -118,6 +119,39 @@ class BudgetExtrasManager:
             "Authorization": f"Bearer {mealie_api_key}",
             "Content-Type": "application/json",
         }
+        
+        # Circuit breaker state
+        self._failure_count = 0
+        self._last_failure_time = 0
+        self._circuit_open_until = 0
+        self._max_failures = 3
+        self._circuit_timeout = 60  # seconds
+
+    def _is_circuit_open(self) -> bool:
+        """Check if the circuit breaker is open."""
+        if time.time() < self._circuit_open_until:
+            return True
+        # Circuit timeout expired, reset
+        if self._circuit_open_until > 0:
+            logger.info("Circuit breaker reset after timeout")
+            self._circuit_open_until = 0
+            self._failure_count = 0
+        return False
+
+    def _record_failure(self) -> None:
+        """Record a failure and potentially open the circuit."""
+        self._failure_count += 1
+        self._last_failure_time = time.time()
+        if self._failure_count >= self._max_failures:
+            self._circuit_open_until = time.time() + self._circuit_timeout
+            logger.warning("Circuit breaker opened after %d failures", self._failure_count)
+
+    def _record_success(self) -> None:
+        """Record a success and reset the circuit."""
+        if self._failure_count > 0:
+            logger.info("Circuit breaker reset after success")
+        self._failure_count = 0
+        self._circuit_open_until = 0
 
     def _get_fake_recipe_slug(self) -> Optional[str]:
         """Récupère le slug de la fake recipe '💰 Budget Advisor'.
@@ -125,6 +159,9 @@ class BudgetExtrasManager:
         Returns:
             Slug de la recette ou None si non trouvée
         """
+        if self._is_circuit_open():
+            logger.warning("Circuit breaker open, skipping fake recipe search")
+            return None
         try:
             resp = requests.get(
                 f"{self.mealie_base_url}/api/recipes",
@@ -133,10 +170,12 @@ class BudgetExtrasManager:
                 timeout=30,
             )
             resp.raise_for_status()
+            self._record_success()
             for recipe in resp.json().get("items", []):
                 if recipe.get("name") == FAKE_RECIPE_NAME:
                     return recipe.get("slug")
         except Exception as exc:
+            self._record_failure()
             logger.error("Erreur lors de la recherche de la fake recipe: %s", exc)
         return None
 
@@ -149,6 +188,9 @@ class BudgetExtrasManager:
         Returns:
             Dictionnaire extras ou None
         """
+        if self._is_circuit_open():
+            logger.warning("Circuit breaker open, skipping recipe extras fetch")
+            return None
         try:
             resp = requests.get(
                 f"{self.mealie_base_url}/api/recipes/{slug}",
@@ -156,8 +198,10 @@ class BudgetExtrasManager:
                 timeout=30,
             )
             resp.raise_for_status()
+            self._record_success()
             return resp.json().get("extras")
         except Exception as exc:
+            self._record_failure()
             logger.error("Erreur lors de la récupération des extras: %s", exc)
             return None
 
@@ -171,6 +215,9 @@ class BudgetExtrasManager:
         Returns:
             True si succès, False sinon
         """
+        if self._is_circuit_open():
+            logger.warning("Circuit breaker open, skipping recipe extras update")
+            return False
         try:
             resp = requests.patch(
                 f"{self.mealie_base_url}/api/recipes/{slug}",
@@ -179,8 +226,10 @@ class BudgetExtrasManager:
                 timeout=30,
             )
             resp.raise_for_status()
+            self._record_success()
             return True
         except Exception as exc:
+            self._record_failure()
             logger.error("Erreur lors de la mise à jour des extras: %s", exc)
             return False
 
