@@ -130,7 +130,7 @@ class BudgetExtrasManager:
                 f"{self.mealie_base_url}/api/recipes",
                 headers=self.headers,
                 params={"search": FAKE_RECIPE_NAME, "perPage": 5},
-                timeout=10,
+                timeout=30,
             )
             resp.raise_for_status()
             for recipe in resp.json().get("items", []):
@@ -153,7 +153,7 @@ class BudgetExtrasManager:
             resp = requests.get(
                 f"{self.mealie_base_url}/api/recipes/{slug}",
                 headers=self.headers,
-                timeout=10,
+                timeout=30,
             )
             resp.raise_for_status()
             return resp.json().get("extras")
@@ -176,7 +176,7 @@ class BudgetExtrasManager:
                 f"{self.mealie_base_url}/api/recipes/{slug}",
                 headers=self.headers,
                 json={"extras": extras},
-                timeout=10,
+                timeout=30,
             )
             resp.raise_for_status()
             return True

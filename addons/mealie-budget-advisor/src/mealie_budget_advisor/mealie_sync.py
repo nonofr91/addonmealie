@@ -32,7 +32,7 @@ class MealieClient:
         try:
             response = self.session.get(
                 f"{self.base_url}/api/app/about",
-                timeout=10,
+                timeout=30,
             )
             response.raise_for_status()
             data = response.json()
@@ -53,7 +53,7 @@ class MealieClient:
             response = self.session.get(
                 f"{self.base_url}/api/recipes",
                 params={"page": 1, "perPage": 1},
-                timeout=10,
+                timeout=30,
             )
             response.raise_for_status()
             data = response.json()
