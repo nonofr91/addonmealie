@@ -38,7 +38,7 @@ class MealieSetup:
                 resp = requests.get(
                     f"{self.mealie_base_url}/api/app/about",
                     headers=self.headers,
-                    timeout=5,
+                    timeout=30,
                 )
                 if resp.status_code == 200:
                     logger.info("Mealie API ready after %d attempt(s)", attempt + 1)
