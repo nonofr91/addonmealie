@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 
 from ..models.profile import (
@@ -21,7 +22,13 @@ from ..models.profile import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_CONFIG_PATH = Path(__file__).parent.parent.parent.parent / "config" / "household_profiles.json"
+# Use environment variable for config path, fallback to persistent volume, then default
+DEFAULT_CONFIG_PATH = Path(
+    os.environ.get(
+        "PROFILE_CONFIG_PATH",
+        Path(__file__).parent.parent.parent.parent / "data" / "config" / "household_profiles.json"
+    )
+)
 
 
 class ProfileManager:

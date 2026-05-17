@@ -24,9 +24,10 @@ services:
       - 'ENABLE_CONFLICT_DETECTION=${ENABLE_CONFLICT_DETECTION:-true}'
       - 'ENABLE_MENU_PLANNING_UI=${ENABLE_MENU_PLANNING_UI:-true}'
       - 'ENABLE_SEASONALITY=${ENABLE_SEASONALITY:-true}'
-      - 'ENABLE_VARIETY_SCORING=${ENABLE_VARIETY_SCORING:-true}'
+      - ENABLE_VARIETY_SCORING=${ENABLE_VARIETY_SCORING:-true}
       - ADDON_API_HOST=0.0.0.0
       - ADDON_API_PORT=8001
+      - 'PROFILE_CONFIG_PATH=/app/data/config/household_profiles.json'
     entrypoint: ["uvicorn", "mealie_nutrition_advisor.api:app", "--host", "0.0.0.0", "--port", "8001"]
     volumes:
       - 'nutrition-data:/app/data'
