@@ -184,8 +184,14 @@ class MealieSetup:
     # ------------------------------------------------------------------
 
     def setup(self) -> dict[str, str]:
+        skip_setup = os.environ.get("SKIP_MEALIE_SETUP", "false").lower() == "true"
+        if skip_setup:
+            logger.info("Skipping Mealie setup (SKIP_MEALIE_SETUP=true)")
+            return {"status": "skipped", "reason": "SKIP_MEALIE_SETUP enabled"}
+        
         if not self._wait_for_mealie():
-            return {"status": "failed", "error": "Mealie API not ready"}
+            logger.warning("Mealie API not ready at startup, will retry on-demand")
+            return {"status": "deferred", "error": "Mealie API not ready"}
 
         self._ensure_addon_tag()
         self._ensure_addon_cookbook()

@@ -4,7 +4,7 @@ services:
     environment:
       - SERVICE_FQDN_BUDGETAPI_8003
       - 'MEALIE_BASE_URL=${MEALIE_BASE_URL}'
-      - 'MEALIE_INTERNAL_URL=http://mealie-zm8t8rcp7c48cw7oyz5gvtun:9000'
+      - 'SKIP_MEALIE_SETUP=true'
       - 'MEALIE_API_KEY=${MEALIE_API_KEY}'
       - 'ADDON_SECRET_KEY=${ADDON_SECRET_KEY:-}'
       - 'ADDON_API_URL=${SERVICE_URL_BUDGETAPI}'
