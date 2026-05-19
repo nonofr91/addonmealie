@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
-from ..config import MenuOrchestratorConfig
-from ..clients.budget_client import BudgetClient
-from ..clients.nutrition_client import NutritionClient
+from mealie_menu_orchestrator.clients.budget_client import BudgetClient
+from mealie_menu_orchestrator.clients.nutrition_client import NutritionClient
 
 logger = logging.getLogger(__name__)
 
@@ -176,16 +176,18 @@ class CombinedScorer:
         
         return max(0.0, min(1.0, score))
 
-    def _normalize_cost_score(self, cost: float) -> float:
+    def _normalize_cost_score(self, cost: Optional[float]) -> float:
         """Normalize cost to 0-1 score (lower cost = higher score)."""
+        if cost is None or cost <= 0:
+            return 0.5  # Neutral score when cost is unavailable
         # Assume reasonable cost per serving is 2-10 currency units
         max_reasonable_cost = 10.0
         score = 1.0 - (cost / max_reasonable_cost)
         return max(0.0, min(1.0, score))
 
-    def _normalize_rating_score(self, rating: float) -> float:
+    def _normalize_rating_score(self, rating: Optional[float]) -> float:
         """Normalize Mealie rating to 0-1 score. 0 is neutral, 1-5 is progressive."""
-        if rating <= 0:
+        if rating is None or rating <= 0:
             return 0.5  # Neutral score for unrated or 0-rated recipes
         # Normalize 1-5 to 0.5-1.0 (5 = 1.0, 1 = 0.5)
         return 0.5 + (rating / 10.0)
@@ -226,9 +228,9 @@ class CombinedScorer:
         
         return parse_time(prep_time) + parse_time(cook_time)
 
-    def _normalize_time_score(self, total_time_minutes: float) -> float:
+    def _normalize_time_score(self, total_time_minutes: Optional[float]) -> float:
         """Normalize time to 0-1 score. Penalize if > 2h (120 minutes)."""
-        if total_time_minutes == 0:
+        if total_time_minutes is None or total_time_minutes == 0:
             return 1.0  # Unknown time = neutral
         
         max_target_minutes = 120.0  # 2 hours
