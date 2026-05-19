@@ -23,6 +23,12 @@ class MenuOrchestratorConfig(BaseSettings):
     nutrition_advisor_key: Optional[str] = Field(
         default=None, description="Nutrition Advisor API key (if required)"
     )
+    nutrition_request_timeout_seconds: float = Field(
+        default=120.0,
+        ge=5.0,
+        le=600.0,
+        description="Timeout in seconds for nutrition advisor HTTP requests",
+    )
 
     # Budget Advisor connection
     budget_advisor_url: str = Field(
@@ -51,6 +57,12 @@ class MenuOrchestratorConfig(BaseSettings):
     weight_budget: float = Field(default=0.25, ge=0.0, le=1.0, description="Weight for budget score")
     weight_variety: float = Field(default=0.25, ge=0.0, le=1.0, description="Weight for variety score")
     weight_season: float = Field(default=0.25, ge=0.0, le=1.0, description="Weight for season score")
+    scoring_max_workers: int = Field(
+        default=2,
+        ge=1,
+        le=10,
+        description="Maximum parallel workers for recipe scoring",
+    )
 
     # Default quantities for weekly menus
     default_weekly_quantities: dict = Field(
@@ -101,6 +113,7 @@ class MenuOrchestratorConfig(BaseSettings):
         return {
             "mealie_base_url": self.mealie_base_url,
             "nutrition_advisor_url": self.nutrition_advisor_url,
+            "nutrition_request_timeout_seconds": self.nutrition_request_timeout_seconds,
             "budget_advisor_url": self.budget_advisor_url,
             "api_host": self.api_host,
             "api_port": self.api_port,
@@ -111,4 +124,5 @@ class MenuOrchestratorConfig(BaseSettings):
             "weight_budget": self.weight_budget,
             "weight_variety": self.weight_variety,
             "weight_season": self.weight_season,
+            "scoring_max_workers": self.scoring_max_workers,
         }

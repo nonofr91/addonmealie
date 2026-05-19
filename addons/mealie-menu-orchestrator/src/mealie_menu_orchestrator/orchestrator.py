@@ -39,6 +39,7 @@ class MenuOrchestrator:
         self.nutrition_client = NutritionClient(
             base_url=self.config.nutrition_advisor_url,
             api_key=self.config.nutrition_advisor_key,
+            timeout=self.config.nutrition_request_timeout_seconds,
         )
         self.budget_client = BudgetClient(
             base_url=self.config.budget_advisor_url,

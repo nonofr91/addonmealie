@@ -307,7 +307,7 @@ class CombinedScorer:
 
         scored_recipes: list[tuple[str, float]] = []
 
-        with ThreadPoolExecutor(max_workers=10) as executor:
+        with ThreadPoolExecutor(max_workers=self.config.scoring_max_workers) as executor:
             future_to_slug: dict = {}
             for slug in recipe_slugs:
                 metadata = recipe_metadata.get(slug, {}) if recipe_metadata else {}
