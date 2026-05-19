@@ -44,6 +44,7 @@ class MenuOrchestrator:
         self.budget_client = BudgetClient(
             base_url=self.config.budget_advisor_url,
             api_key=self.config.budget_advisor_key,
+            timeout=self.config.budget_request_timeout_seconds,
         )
         
         # Initialize scorer

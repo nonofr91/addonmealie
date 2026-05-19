@@ -37,6 +37,12 @@ class MenuOrchestratorConfig(BaseSettings):
     budget_advisor_key: Optional[str] = Field(
         default=None, description="Budget Advisor API key (if required)"
     )
+    budget_request_timeout_seconds: float = Field(
+        default=120.0,
+        ge=5.0,
+        le=600.0,
+        description="Timeout in seconds for budget advisor HTTP requests",
+    )
 
     # API server
     api_host: str = Field(default="0.0.0.0", description="API server host")
