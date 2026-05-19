@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from typing import Any, Optional
 
 import httpx
@@ -36,6 +37,12 @@ class MealieClient:
                 "Content-Type": "application/json",
             },
         )
+        # Circuit breaker state
+        self._failure_count = 0
+        self._last_failure_time = 0.0
+        self._circuit_open_until = 0.0
+        self._max_failures = 3
+        self._circuit_timeout = 60.0
 
     def close(self) -> None:
         self._client.close()
@@ -46,15 +53,49 @@ class MealieClient:
     def __exit__(self, *args: Any) -> None:
         self.close()
 
+    def _is_circuit_open(self) -> bool:
+        """Check if circuit breaker is open."""
+        if time.time() < self._circuit_open_until:
+            return True
+        if self._circuit_open_until > 0:
+            logger.info("Circuit breaker reset after timeout")
+            self._circuit_open_until = 0
+            self._failure_count = 0
+        return False
+
+    def _record_failure(self) -> None:
+        """Record a failure and potentially open circuit."""
+        self._failure_count += 1
+        self._last_failure_time = time.time()
+        if self._failure_count >= self._max_failures:
+            self._circuit_open_until = time.time() + self._circuit_timeout
+            logger.warning("Circuit breaker opened after %d failures", self._failure_count)
+
+    def _record_success(self) -> None:
+        """Record a success and reset circuit."""
+        if self._failure_count > 0:
+            logger.info("Circuit breaker reset after success")
+        self._failure_count = 0
+        self._circuit_open_until = 0
+
     def get_recipes(self, page: int = 1, per_page: int = 100) -> list[dict]:
         """Liste les recettes (résumé)."""
-        resp = self._client.get(
-            f"{self.base_url}/api/recipes",
-            params={"page": page, "perPage": per_page},
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        return data.get("items", [])
+        if self._is_circuit_open():
+            logger.warning("Circuit breaker open, returning empty recipes list")
+            return []
+        try:
+            resp = self._client.get(
+                f"{self.base_url}/api/recipes",
+                params={"page": page, "perPage": per_page},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            self._record_success()
+            return data.get("items", [])
+        except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.ConnectError) as exc:
+            self._record_failure()
+            logger.error("Failed to get recipes: %s", exc)
+            return []
 
     def get_all_recipes(self) -> list[dict]:
         """Récupère toutes les recettes (paginate automatiquement)."""
@@ -73,16 +114,24 @@ class MealieClient:
 
     def get_recipe(self, slug: str) -> Optional[dict]:
         """Récupère le détail d'une recette par slug."""
+        if self._is_circuit_open():
+            logger.warning("Circuit breaker open, skipping recipe fetch for %s", slug)
+            return None
         try:
             resp = self._client.get(f"{self.base_url}/api/recipes/{slug}")
             resp.raise_for_status()
+            self._record_success()
             return resp.json()
-        except httpx.HTTPStatusError as exc:
+        except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.ConnectError) as exc:
+            self._record_failure()
             logger.warning("Recette introuvable: %s (%s)", slug, exc)
             return None
 
     def patch_nutrition(self, slug: str, nutrition_payload: dict) -> bool:
         """Patch le champ nutrition d'une recette."""
+        if self._is_circuit_open():
+            logger.warning("Circuit breaker open, skipping nutrition patch for %s", slug)
+            return False
         try:
             # Convertir les valeurs string en float pour scan_recipes
             for key, value in nutrition_payload.items():
@@ -93,7 +142,7 @@ class MealieClient:
                         nutrition_payload[key] = float(value)
                     except ValueError:
                         pass
-            
+
             # Patch nutrition + activer l'affichage dans Mealie
             resp = self._client.patch(
                 f"{self.base_url}/api/recipes/{slug}",
@@ -104,13 +153,18 @@ class MealieClient:
             )
             resp.raise_for_status()
             logger.debug("Nutrition patchée: %s", slug)
+            self._record_success()
             return True
-        except httpx.HTTPStatusError as exc:
+        except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.ConnectError) as exc:
+            self._record_failure()
             logger.warning("Patch nutrition échoué pour '%s': %s", slug, exc)
             return False
 
     def create_mealplan(self, entry: dict) -> bool:
         """Crée une entrée de planning."""
+        if self._is_circuit_open():
+            logger.warning("Circuit breaker open, skipping mealplan creation")
+            return False
         try:
             payload = {
                 "date": entry.get("date"),
@@ -120,14 +174,16 @@ class MealieClient:
                 payload["recipeId"] = entry["recipe_id"]
             if entry.get("title"):
                 payload["title"] = entry["title"]
-            
+
             resp = self._client.post(
                 f"{self.base_url}/api/households/mealplans",
                 json=payload,
             )
             resp.raise_for_status()
+            self._record_success()
             return True
-        except httpx.HTTPStatusError as exc:
+        except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.ConnectError) as exc:
+            self._record_failure()
             logger.warning("Création mealplan échouée: %s", exc)
             return False
 
