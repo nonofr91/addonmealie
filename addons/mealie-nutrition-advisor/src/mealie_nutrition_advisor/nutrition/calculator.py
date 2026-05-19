@@ -81,8 +81,8 @@ class NutritionCalculator:
 
         facts_per_100g, typical_weight = self._lookup_nutrition(food_name)
         if facts_per_100g is None:
-            logger.debug("Aucune donnée pour '%s' — valeurs nulles", food_name)
-            facts_per_100g = NutritionFacts()
+            logger.debug("Aucune donnée pour '%s' — fallback sur AI mock", food_name)
+            facts_per_100g = self.ai_estimator.estimate(food_name) or NutritionFacts()
 
         # Si le parsed n'a pas de quantité explicite et qu'on a un typical_weight, l'utiliser
         quantity_g = parsed.quantity_g
