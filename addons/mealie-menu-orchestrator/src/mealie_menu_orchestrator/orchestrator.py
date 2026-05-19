@@ -326,10 +326,12 @@ class MenuOrchestrator:
         
         # Budget compensation check
         if budget_limit:
-            meal_cost = sum(
-                (self.budget_client.get_recipe_cost(e.recipe_slug).get("total_cost", 0) if e.recipe_slug else 0) * e.quantity
-                for e in meal_entries
-            )
+            meal_cost = 0
+            for e in meal_entries:
+                if e.recipe_slug:
+                    cost_data = self.budget_client.get_recipe_cost(e.recipe_slug)
+                    if cost_data:
+                        meal_cost += cost_data.get("total_cost", 0) * e.quantity
             projected_total = weekly_cost_so_far + meal_cost
             if projected_total > budget_limit:
                 logger.info(

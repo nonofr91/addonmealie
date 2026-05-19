@@ -236,7 +236,7 @@ class CombinedScorer:
             return 1.0  # Unknown time = neutral
         
         max_target_minutes = 120.0  # 2 hours
-        if total_time_minutes <= max_target_minutes:
+        if total_time_minutes is not None and total_time_minutes <= max_target_minutes:
             return 1.0  # Within target = full score
         
         # Penalize progressively beyond 2h (minimum 0.2)
