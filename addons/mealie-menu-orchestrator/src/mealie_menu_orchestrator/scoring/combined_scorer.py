@@ -91,7 +91,7 @@ class CombinedScorer:
         # Budget score
         cost_data = self.budget_client.get_recipe_cost(recipe_slug)
         if cost_data:
-            cost = cost_data.get("total_cost", 0)
+            cost = cost_data.get("total_cost") or 0
             scores["budget"] = self._normalize_cost_score(cost)
             available_criteria.append("budget")
 
@@ -113,7 +113,7 @@ class CombinedScorer:
 
         # Rating score (Mealie rating: 0-5, 0 is neutral)
         if recipe_metadata:
-            rating = recipe_metadata.get("rating", 0)
+            rating = recipe_metadata.get("rating") or 0
             scores["rating"] = self._normalize_rating_score(rating)
             available_criteria.append("rating")
 
@@ -192,8 +192,10 @@ class CombinedScorer:
         # Normalize 1-5 to 0.5-1.0 (5 = 1.0, 1 = 0.5)
         return 0.5 + (rating / 10.0)
 
-    def _extract_total_time(self, recipe_metadata: dict) -> float:
+    def _extract_total_time(self, recipe_metadata: dict) -> Optional[float]:
         """Extract total preparation time in minutes from recipe metadata."""
+        if not recipe_metadata:
+            return 0
         # Try totalTime first, then prepTime + cookTime
         total_time = recipe_metadata.get("totalTime", 0)
         if total_time:
