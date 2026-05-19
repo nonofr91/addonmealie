@@ -91,7 +91,7 @@ class CombinedScorer:
         # Budget score
         cost_data = self.budget_client.get_recipe_cost(recipe_slug)
         if cost_data:
-            cost = cost_data.get("total_cost") or 0
+            cost = cost_data.get("cost", {}).get("total_cost") or 0
             scores["budget"] = self._normalize_cost_score(cost)
             available_criteria.append("budget")
 

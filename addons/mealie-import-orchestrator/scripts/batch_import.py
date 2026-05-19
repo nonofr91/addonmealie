@@ -51,6 +51,8 @@ IMPORT_API_URL = os.environ.get("IMPORT_API_URL", "http://localhost:8000")
 IMPORT_API_KEY = os.environ.get("IMPORT_API_KEY", "")
 BUDGET_API_URL = os.environ.get("BUDGET_API_URL", "http://localhost:8003")
 BUDGET_API_KEY = os.environ.get("BUDGET_API_KEY", "")
+MEALIE_BASE_URL = os.environ.get("MEALIE_BASE_URL", "").rstrip("/")
+MEALIE_API_KEY = os.environ.get("MEALIE_API_KEY", "")
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 CHECKPOINT_FILE = DATA_DIR / "batch_import_checkpoint.json"
@@ -67,6 +69,13 @@ def _budget_headers() -> dict:
     h = {"Content-Type": "application/json"}
     if BUDGET_API_KEY:
         h["X-Addon-Key"] = BUDGET_API_KEY
+    return h
+
+
+def _mealie_headers() -> dict:
+    h = {"Content-Type": "application/json"}
+    if MEALIE_API_KEY:
+        h["Authorization"] = f"Bearer {MEALIE_API_KEY}"
     return h
 
 
@@ -89,6 +98,103 @@ def import_recipe(url: str, session: requests.Session) -> dict:
         return {"success": False, "error": f"HTTP {resp.status_code}: {resp.text[:200]}"}
     except requests.RequestException as exc:
         return {"success": False, "error": str(exc)}
+
+
+# Mapping Marmiton cat key → slug Mealie (le reste est résolu dynamiquement)
+_MARMITON_TO_MEALIE_SLUG: dict[str, str] = {
+    "entree": "entree",
+    "plat-principal": "plat-principal",
+    "dessert": "dessert",
+    "accompagnement": "accompagnement",
+    "soupe": "soupe",
+    "apero": "aperitif",
+}
+
+# Cache chargé au premier appel : slug → {id, name, slug}
+_CATEGORY_CACHE: dict[str, dict] = {}
+
+
+def _ensure_category_cache(session: requests.Session) -> None:
+    """Charge le cache des catégories Mealie si vide."""
+    if _CATEGORY_CACHE or not MEALIE_BASE_URL:
+        return
+    try:
+        resp = session.get(
+            f"{MEALIE_BASE_URL}/api/organizers/categories",
+            params={"perPage": 200},
+            headers=_mealie_headers(),
+            timeout=15,
+        )
+        if resp.status_code == 200:
+            for cat in resp.json().get("items", []):
+                _CATEGORY_CACHE[cat["slug"]] = cat
+    except requests.RequestException:
+        pass
+
+
+def _get_or_create_category(marmiton_key: str, session: requests.Session) -> dict | None:
+    """Résout ou créé la catégorie Mealie pour une caté Marmiton. Retourne {id, name, slug} ou None."""
+    _ensure_category_cache(session)
+    mealie_slug = _MARMITON_TO_MEALIE_SLUG.get(marmiton_key, marmiton_key)
+    if mealie_slug in _CATEGORY_CACHE:
+        return _CATEGORY_CACHE[mealie_slug]
+    # Créer la catégorie si absente
+    name_map = {
+        "entree": "Entrée", "plat-principal": "Plat Principal", "dessert": "Dessert",
+        "accompagnement": "Accompagnement", "soupe": "Soupe", "aperitif": "Apéritif",
+    }
+    cat_name = name_map.get(mealie_slug, mealie_slug.replace("-", " ").title())
+    try:
+        resp = session.post(
+            f"{MEALIE_BASE_URL}/api/organizers/categories",
+            json={"name": cat_name},
+            headers=_mealie_headers(),
+            timeout=15,
+        )
+        if resp.status_code in (200, 201):
+            cat = resp.json()
+            _CATEGORY_CACHE[cat["slug"]] = cat
+            return cat
+    except requests.RequestException:
+        pass
+    return None
+
+
+def resolve_slug_by_org_url(org_url: str, session: requests.Session) -> tuple[str, str]:
+    """Cherche (slug, name) Mealie d'une recette via son orgURL (dernières créées)."""
+    if not MEALIE_BASE_URL:
+        return "", ""
+    try:
+        resp = session.get(
+            f"{MEALIE_BASE_URL}/api/recipes",
+            params={"orderBy": "createdAt", "orderDirection": "desc", "perPage": 10},
+            headers=_mealie_headers(),
+            timeout=15,
+        )
+        if resp.status_code != 200:
+            return "", ""
+        for item in resp.json().get("items", []):
+            if item.get("orgURL") == org_url:
+                return item.get("slug", ""), item.get("name", "")
+    except requests.RequestException:
+        pass
+    return "", ""
+
+
+def patch_recipe_category(slug: str, recipe_name: str, category: dict, session: requests.Session) -> bool:
+    """Patche la recipeCategory d'une recette Mealie. category doit contenir id+name+slug."""
+    if not MEALIE_BASE_URL or not slug or not category:
+        return False
+    try:
+        resp = session.patch(
+            f"{MEALIE_BASE_URL}/api/recipes/{slug}",
+            json={"name": recipe_name, "recipeCategory": [category]},
+            headers=_mealie_headers(),
+            timeout=15,
+        )
+        return resp.status_code == 200
+    except requests.RequestException:
+        return False
 
 
 def enrich_nutrition(slug: str, session: requests.Session) -> dict:
@@ -178,9 +284,9 @@ def process_batch(
 
             # 1. Import
             result = import_recipe(url, session)
-            slug = result.get("slug") or result.get("recipe_slug")
+            slug = result.get("slug") or result.get("recipe_slug") or ""
 
-            if not result.get("success") or not slug:
+            if not result.get("success"):
                 logger.warning("    ✗ Import échoué: %s", result.get("error", "?"))
                 checkpoint["processed_urls"][url] = {
                     "status": "error",
@@ -192,11 +298,30 @@ def process_batch(
                     time.sleep(delay_recipe)
                 continue
 
-            logger.info("    ✓ Importé: slug=%s", slug)
+            if not slug:
+                slug, mealie_name = resolve_slug_by_org_url(url, session)
+                if slug:
+                    logger.info("    ✓ Importé: slug résolu=%s", slug)
+                    name = mealie_name or name
+                else:
+                    logger.warning("    ⚠ Import réussi mais slug introuvable (nutrition ignorée): %s", name)
+            else:
+                logger.info("    ✓ Importé: slug=%s", slug)
             entry: dict = {"status": "imported", "slug": slug, "name": name}
 
+            # 1b. Catégorie Mealie
+            cat_key = recipe.get("_category", "")
+            cat_obj = _get_or_create_category(cat_key, session) if cat_key else None
+            if slug and cat_obj:
+                ok = patch_recipe_category(slug, name, cat_obj, session)
+                if ok:
+                    logger.info("    ✓ Catégorie: %s", cat_obj["name"])
+                    entry["category"] = cat_obj["name"]
+                else:
+                    logger.warning("    ⚠ Catégorie non patchée: %s", cat_obj["name"])
+
             # 2. Nutrition
-            if not skip_nutrition:
+            if not skip_nutrition and slug:
                 nutr = enrich_nutrition(slug, session)
                 if nutr.get("success") is False:
                     logger.warning("    ⚠ Nutrition: %s", nutr.get("error", "?"))

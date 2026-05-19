@@ -160,7 +160,7 @@ class MenuOrchestrator:
                         # Update cost
                         cost_data = self.budget_client.get_recipe_cost(entry.recipe_slug)
                         if cost_data:
-                            weekly_cost_so_far += cost_data.get("total_cost", 0) * entry.quantity
+                            weekly_cost_so_far += cost_data.get("cost", {}).get("total_cost", 0) * entry.quantity
 
             current_date = self._next_day(current_date)
         
