@@ -38,7 +38,7 @@ class MenuOrchestratorConfig(BaseSettings):
         default=None, description="Budget Advisor API key (if required)"
     )
     budget_request_timeout_seconds: float = Field(
-        default=120.0,
+        default=30.0,
         ge=5.0,
         le=600.0,
         description="Timeout in seconds for budget advisor HTTP requests",
@@ -64,7 +64,7 @@ class MenuOrchestratorConfig(BaseSettings):
     weight_variety: float = Field(default=0.25, ge=0.0, le=1.0, description="Weight for variety score")
     weight_season: float = Field(default=0.25, ge=0.0, le=1.0, description="Weight for season score")
     scoring_max_workers: int = Field(
-        default=2,
+        default=1,
         ge=1,
         le=10,
         description="Maximum parallel workers for recipe scoring",
