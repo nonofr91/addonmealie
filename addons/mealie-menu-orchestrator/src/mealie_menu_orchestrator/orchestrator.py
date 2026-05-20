@@ -552,7 +552,7 @@ class MenuOrchestrator:
             if entry.recipe_slug:
                 cost_data = self.budget_client.get_recipe_cost(entry.recipe_slug)
                 if cost_data:
-                    cost = cost_data.get("total_cost", 0)
+                    cost = cost_data.get("cost", {}).get("total_cost", 0)
                     total_cost += cost * entry.quantity
         
         return total_cost
