@@ -333,7 +333,7 @@ class MenuOrchestrator:
                 if e.recipe_slug:
                     cost_data = self.budget_client.get_recipe_cost(e.recipe_slug)
                     if cost_data:
-                        meal_cost += cost_data.get("total_cost", 0) * e.quantity
+                        meal_cost += cost_data.get("cost", {}).get("computed_total_cost", 0) * e.quantity
             projected_total = weekly_cost_so_far + meal_cost
             if projected_total > budget_limit:
                 logger.info(
@@ -552,7 +552,8 @@ class MenuOrchestrator:
             if entry.recipe_slug:
                 cost_data = self.budget_client.get_recipe_cost(entry.recipe_slug)
                 if cost_data:
-                    cost = cost_data.get("cost", {}).get("total_cost", 0)
+                    # Use computed_total_cost from the nested cost structure
+                    cost = cost_data.get("cost", {}).get("computed_total_cost", 0)
                     total_cost += cost * entry.quantity
         
         return total_cost
