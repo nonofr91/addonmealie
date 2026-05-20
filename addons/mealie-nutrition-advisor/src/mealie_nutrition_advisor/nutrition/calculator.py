@@ -10,6 +10,7 @@ from .ai_estimator import AIEstimator
 from .cache import NutritionCache, _normalize_key
 from .ingredient_parser import parse_ingredient
 from .open_food_facts import OpenFoodFactsClient
+from .recipe_cache import RecipeNutritionCache
 from .usda_client import USDAFoodDataCentralClient
 
 logger = logging.getLogger(__name__)
@@ -33,11 +34,13 @@ class NutritionCalculator:
         usda_client: Optional[USDAFoodDataCentralClient] = None,
         off_client: Optional[OpenFoodFactsClient] = None,
         ai_estimator: Optional[AIEstimator] = None,
+        recipe_cache: Optional[RecipeNutritionCache] = None,
     ) -> None:
         self.cache = cache or NutritionCache()
         self.usda_client = usda_client or USDAFoodDataCentralClient()
         self.off_client = off_client or OpenFoodFactsClient()
         self.ai_estimator = ai_estimator or AIEstimator()
+        self.recipe_cache = recipe_cache or RecipeNutritionCache()
 
     def calculate_recipe(
         self,
@@ -48,6 +51,12 @@ class NutritionCalculator:
     ) -> RecipeNutritionResult:
         """Calcule la nutrition complète d'une recette."""
         logger.info("Calcul nutrition: '%s' (%d ingrédients, %d portions)", recipe_name, len(ingredient_texts), servings)
+
+        # Vérifier le cache de recette
+        cached_result = self.recipe_cache.get(recipe_slug, ingredient_texts, servings)
+        if cached_result:
+            logger.info("✅ Cache HIT pour la recette '%s'", recipe_name)
+            return cached_result
 
         result = RecipeNutritionResult(
             recipe_slug=recipe_slug,
@@ -63,6 +72,10 @@ class NutritionCalculator:
 
         result.compute()
         self.cache.save()
+        
+        # Sauvegarder dans le cache de recette
+        self.recipe_cache.set(recipe_slug, result, ingredient_texts)
+        self.recipe_cache.save()
 
         logger.info(
             "✅ %s — %.0f kcal/portion (P:%.1fg F:%.1fg G:%.1fg)",
@@ -136,6 +149,7 @@ class NutritionCalculator:
         self.usda_client.close()
         self.off_client.close()
         self.cache.save()
+        self.recipe_cache.save()
 
     def __enter__(self) -> "NutritionCalculator":
         return self
