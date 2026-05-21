@@ -116,6 +116,15 @@ def generate_menu(
     try:
         orchestrator = _get_orchestrator()
         menu = orchestrator.generate_menu(request)
+        
+        if request.push_to_mealie:
+            logger.info("Auto-pushing menu to Mealie: %d entries", len(menu.entries))
+            success = orchestrator.push_to_mealie(menu)
+            if success:
+                logger.info("Menu successfully pushed to Mealie")
+            else:
+                logger.warning("Failed to push menu to Mealie")
+        
         return menu
     except HTTPException:
         raise

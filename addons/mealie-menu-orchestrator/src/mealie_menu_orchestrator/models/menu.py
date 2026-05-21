@@ -40,6 +40,7 @@ class MenuGenerationRequest(BaseModel):
     include_breakfast: bool = Field(default=False, description="Include breakfast in menu")
     include_lunch: bool = Field(default=True, description="Include lunch in menu")
     include_dinner: bool = Field(default=True, description="Include dinner in menu")
+    push_to_mealie: bool = Field(default=True, description="Automatically push generated menu to Mealie mealplan")
     meal_composition: dict[str, list[str]] = Field(
         default_factory=lambda: {
             "breakfast": ["main"],
