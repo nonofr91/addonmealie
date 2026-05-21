@@ -34,10 +34,10 @@ class MistralProvider(AIProvider):
             The completed text
         """
         try:
-            from mistralai import Mistral
+            from mistralai.client import MistralClient
 
-            client = Mistral(api_key=self.api_key)
-            response = client.chat.complete(
+            client = MistralClient(api_key=self.api_key)
+            response = client.chat(
                 model=self.model,
                 messages=[{"role": "user", "content": prompt}],
                 **kwargs
