@@ -302,7 +302,10 @@ class MenuOrchestrator:
             recipe = self.mealie_client.get_recipe(best_slug)
             if not recipe:
                 continue
-            
+
+            # Extract recipe metadata for this recipe
+            recipe_meta = recipe_metadata.get(best_slug, {})
+
             # Calculate quantity (adapt to recipeYield to avoid planning more portions than available)
             meal_key = f"{date.isoformat()}_{meal_type.value}"
             base_quantity = quantity_overrides.get(meal_key, household_size) if quantity_overrides else household_size
@@ -318,9 +321,8 @@ class MenuOrchestrator:
             except (ValueError, TypeError):
                 recipe_yield = household_size
             quantity = min(base_quantity, recipe_yield)
-            
+
             # Extract time for this recipe
-            recipe_meta = recipe_metadata.get(best_slug, {})
             total_time_minutes = self._extract_total_time_minutes(recipe_meta)
             total_meal_time_minutes += total_time_minutes
             
