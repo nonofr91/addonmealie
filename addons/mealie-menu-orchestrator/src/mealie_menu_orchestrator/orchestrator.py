@@ -154,10 +154,8 @@ class MenuOrchestrator:
                 
                 if meal_entries:
                     entries.extend(meal_entries)
-                    # Update history and cost
+                    # Update cost (session_history already updated in _generate_meal)
                     for entry in meal_entries:
-                        if entry.recipe_slug:
-                            session_history.append(entry.recipe_slug)
                         # Update cost
                         cost_data = self.budget_client.get_recipe_cost(entry.recipe_slug)
                         if cost_data:
@@ -318,6 +316,9 @@ class MenuOrchestrator:
                 quantity=quantity,
             )
             meal_entries.append(entry)
+            
+            # Update session_history immediately to avoid redundancy within same meal
+            session_history.append(best_slug)
         
         # Check total meal time and log warning if > 2h
         if total_meal_time_minutes > 120:

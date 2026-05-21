@@ -98,7 +98,7 @@ class CombinedScorer:
         # Variety score (avoid repetition)
         if menu_history and recipe_slug in menu_history:
             recent_count = menu_history.count(recipe_slug)
-            penalty = min(0.8, recent_count * 0.15)
+            penalty = min(0.85, recent_count * 0.35)
             scores["variety"] = max(0.0, 1.0 - penalty)
         else:
             scores["variety"] = 1.0
