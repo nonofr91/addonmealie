@@ -629,6 +629,8 @@ class MenuOrchestrator:
         """
         Push menu to Mealie mealplan.
         
+        First deletes existing mealplans in the date range to avoid accumulation.
+        
         Args:
             menu: Menu to push
             
@@ -636,6 +638,14 @@ class MenuOrchestrator:
             True if successful
         """
         logger.info("Pushing menu to Mealie: %d entries", len(menu.entries))
+        
+        # Delete existing mealplans in the date range to avoid accumulation
+        deleted_count = self.mealie_client.delete_mealplans_in_range(
+            start_date=menu.start_date.isoformat(),
+            end_date=menu.end_date.isoformat(),
+        )
+        if deleted_count > 0:
+            logger.info("Cleaned up %d existing mealplans before pushing new ones", deleted_count)
         
         success_count = 0
         for entry in menu.entries:

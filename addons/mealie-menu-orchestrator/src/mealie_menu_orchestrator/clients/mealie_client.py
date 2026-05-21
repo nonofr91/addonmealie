@@ -102,6 +102,41 @@ class MealieClient:
             logger.warning("Failed to get mealplans: %s", exc)
             return []
 
+    def delete_mealplan(self, mealplan_id: str) -> bool:
+        """Delete a mealplan entry by ID."""
+        try:
+            resp = self._client.delete(
+                f"{self.base_url}/api/households/mealplans/{mealplan_id}"
+            )
+            resp.raise_for_status()
+            return True
+        except httpx.HTTPStatusError as exc:
+            logger.warning("Failed to delete mealplan %s: %s", mealplan_id, exc)
+            return False
+
+    def delete_mealplans_in_range(self, start_date: str, end_date: str) -> int:
+        """
+        Delete all mealplans in a date range.
+        
+        Args:
+            start_date: Start date (ISO format)
+            end_date: End date (ISO format)
+            
+        Returns:
+            Number of mealplans deleted
+        """
+        mealplans = self.get_mealplans(start_date, end_date)
+        deleted_count = 0
+        
+        for plan in mealplans:
+            plan_id = plan.get("id")
+            if plan_id and self.delete_mealplan(plan_id):
+                deleted_count += 1
+                logger.debug("Deleted mealplan %s", plan_id)
+        
+        logger.info("Deleted %d mealplans in range %s to %s", deleted_count, start_date, end_date)
+        return deleted_count
+
     def diagnose_recipe_metadata(self) -> dict[str, Any]:
         """
         Scan all recipes to extract unique tags and categories.
