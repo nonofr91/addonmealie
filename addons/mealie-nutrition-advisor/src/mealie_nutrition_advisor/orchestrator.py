@@ -29,6 +29,33 @@ class NutritionOrchestrator:
         self.config = config or NutritionConfig()
         self._calculator: Optional[NutritionCalculator] = None
 
+    def _has_nutrition_data(self, recipe_detail: dict) -> bool:
+        """Check if recipe already has meaningful nutrition data."""
+        import re
+
+        def parse_nutrition_value(value):
+            """Parse nutrition value from various formats."""
+            if not value:
+                return 0
+            try:
+                if isinstance(value, (int, float)):
+                    return float(value)
+                str_val = str(value).strip()
+                match = re.search(r'[\d.]+', str_val)
+                if match:
+                    return float(match.group())
+                return 0
+            except (ValueError, TypeError):
+                return 0
+
+        nutrition = recipe_detail.get("nutrition", {})
+        calories = parse_nutrition_value(nutrition.get("calories"))
+        protein = parse_nutrition_value(nutrition.get("proteinContent"))
+        fat = parse_nutrition_value(nutrition.get("fatContent"))
+        carbs = parse_nutrition_value(nutrition.get("carbohydrateContent"))
+
+        return any([calories > 0, protein > 0, fat > 0, carbs > 0])
+
     def _get_calculator(self) -> NutritionCalculator:
         """Get or create nutrition calculator."""
         if self._calculator is None:
@@ -43,61 +70,28 @@ class NutritionOrchestrator:
                 api_key=self.config.mealie_api_key
             ) as client:
                 recipes = client.get_recipes()
-                
+
                 without_nutrition = []
                 with_nutrition = []
-                
+
                 for recipe in recipes:
                     slug = recipe.get("slug", "")
                     name = recipe.get("name", slug)
                     tags = recipe.get("tags", [])
-                    
-                    # Exclure les recettes spéciales (tags addon)
+
                     tag_slugs = {tag.get("slug", "") for tag in tags}
                     if "nutrition-addon" in tag_slugs or "addon-import" in tag_slugs:
                         continue
-                    
-                    # Récupérer les détails complets pour avoir le champ nutrition
+
                     recipe_detail = client.get_recipe(slug)
                     if not recipe_detail:
                         continue
-                    
-                    nutrition = recipe_detail.get("nutrition", {})
-                    
-                    # Check if nutrition data exists and is meaningful
-                    # Vérifier plusieurs champs pour une détection plus robuste
-                    def parse_nutrition_value(value):
-                        """Parse nutrition value from various formats (number, string with units, etc)."""
-                        if not value:
-                            return 0
-                        try:
-                            # Si c'est déjà un nombre
-                            if isinstance(value, (int, float)):
-                                return float(value)
-                            # Si c'est une chaîne, essayer de convertir
-                            str_val = str(value).strip()
-                            # Extraire le nombre (ex: "3387 kcal" -> 3387)
-                            import re
-                            match = re.search(r'[\d.]+', str_val)
-                            if match:
-                                return float(match.group())
-                            return 0
-                        except (ValueError, TypeError):
-                            return 0
-                    
-                    # Vérifier si au moins un champ nutritionnel significatif existe
-                    calories = parse_nutrition_value(nutrition.get("calories"))
-                    protein = parse_nutrition_value(nutrition.get("proteinContent"))
-                    fat = parse_nutrition_value(nutrition.get("fatContent"))
-                    carbs = parse_nutrition_value(nutrition.get("carbohydrateContent"))
-                    
-                    has_nutrition = any([calories > 0, protein > 0, fat > 0, carbs > 0])
-                    
-                    if has_nutrition:
+
+                    if self._has_nutrition_data(recipe_detail):
                         with_nutrition.append({"slug": slug, "name": name})
                     else:
                         without_nutrition.append({"slug": slug, "name": name})
-                
+
                 return {
                     "success": True,
                     "total": len(recipes),
@@ -201,27 +195,53 @@ class NutritionOrchestrator:
                 base_url=self.config.mealie_base_url,
                 api_key=self.config.mealie_api_key
             ) as client:
-                # Get recipe details
                 recipe_details = client.get_recipe(slug)
                 if not recipe_details:
                     return {"success": False, "error": "Recipe not found"}
-                
+
                 name = recipe_details.get("name", slug)
-                
-                # Extract ingredients
+
+                if self._has_nutrition_data(recipe_details):
+                    logger.info("Recipe '%s' already has nutrition data, skipping recalculation", name)
+                    nutrition = recipe_details.get("nutrition", {})
+
+                    def parse_nutrition_value(value):
+                        if not value:
+                            return 0
+                        try:
+                            if isinstance(value, (int, float)):
+                                return float(value)
+                            str_val = str(value).strip()
+                            import re
+                            match = re.search(r'[\d.]+', str_val)
+                            if match:
+                                return float(match.group())
+                            return 0
+                        except (ValueError, TypeError):
+                            return 0
+
+                    return {
+                        "success": True,
+                        "slug": slug,
+                        "name": name,
+                        "calories": parse_nutrition_value(nutrition.get("calories")),
+                        "protein": parse_nutrition_value(nutrition.get("proteinContent")),
+                        "fat": parse_nutrition_value(nutrition.get("fatContent")),
+                        "carbohydrates": parse_nutrition_value(nutrition.get("carbohydrateContent")),
+                        "cached": True,
+                    }
+
                 ingredient_texts = [
                     ing.get("note", ing.get("food", {}).get("name", ""))
                     for ing in recipe_details.get("recipeIngredient", [])
                 ]
-                
+
                 if not ingredient_texts:
                     return {"success": False, "error": "No ingredients found"}
-                
-                # Calculate nutrition
+
                 calculator = self._get_calculator()
                 result = calculator.calculate_recipe(slug, name, ingredient_texts)
-                
-                # Update Mealie with nutrition data
+
                 client.patch_nutrition(slug, {
                     "calories": str(result.total_recipe.calories_kcal),
                     "proteinContent": str(result.total_recipe.protein_g),
@@ -232,7 +252,7 @@ class NutritionOrchestrator:
                     "saturatedFatContent": str(result.total_recipe.saturated_fat_g) if hasattr(result.total_recipe, 'saturated_fat_g') else None,
                     "sugarContent": str(result.total_recipe.sugar_g) if hasattr(result.total_recipe, 'sugar_g') else None,
                 })
-                
+
                 return {
                     "success": True,
                     "slug": slug,
@@ -241,6 +261,7 @@ class NutritionOrchestrator:
                     "protein": result.total_recipe.protein_g,
                     "fat": result.total_recipe.fat_g,
                     "carbohydrates": result.total_recipe.carbohydrate_g,
+                    "cached": False,
                 }
         except Exception as exc:
             logger.error("Failed to enrich recipe %s: %s", slug, exc)
