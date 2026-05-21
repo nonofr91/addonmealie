@@ -24,10 +24,10 @@ class ImageManager:
     def _init_ai_client(self):
         try:
             if self.ai_provider == "mistral":
-                from mistralai import Mistral
+                from mistralai.client import MistralClient
                 api_key = os.getenv("MISTRAL_API_KEY")
                 if api_key:
-                    self.ai_client = Mistral(api_key=api_key)
+                    self.ai_client = MistralClient(api_key=api_key)
         except Exception as e:
             print(f"⚠️ Erreur initialisation IA: {e}")
     
