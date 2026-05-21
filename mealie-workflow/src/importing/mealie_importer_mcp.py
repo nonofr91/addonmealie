@@ -603,12 +603,15 @@ class MealieImporterMCP:
             else:
                 print(f"   ✅ Catégorie IA: {ai_category} (confiance: {ai_confidence:.2f})")
             recipe_category = [ai_category]
+            # Update structured_recipe in place for summary consistency
+            structured_recipe["recipeCategory"] = recipe_category
         elif recipe_category:
             print(f"   📋 Catégorie originale conservée: {recipe_category} (IA peu confiante: {ai_confidence:.2f})")
         elif ai_category:
             # No original category and low confidence — still use AI as fallback
             recipe_category = [ai_category]
             print(f"   ⚠️ Catégorie IA (faible confiance): {ai_category} ({ai_confidence:.2f})")
+            structured_recipe["recipeCategory"] = recipe_category
         
         return recipe_category
     
