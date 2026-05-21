@@ -306,7 +306,17 @@ class MenuOrchestrator:
             # Calculate quantity (adapt to recipeYield to avoid planning more portions than available)
             meal_key = f"{date.isoformat()}_{meal_type.value}"
             base_quantity = quantity_overrides.get(meal_key, household_size) if quantity_overrides else household_size
-            recipe_yield = recipe_meta.get("recipeYield", household_size)
+            recipe_yield_raw = recipe_meta.get("recipeYield", household_size)
+            # Convert recipeYield to int if it's a string (e.g., "4 portions" -> 4)
+            try:
+                if isinstance(recipe_yield_raw, str):
+                    import re
+                    match = re.search(r'\d+', recipe_yield_raw)
+                    recipe_yield = int(match.group()) if match else household_size
+                else:
+                    recipe_yield = int(recipe_yield_raw) if recipe_yield_raw else household_size
+            except (ValueError, TypeError):
+                recipe_yield = household_size
             quantity = min(base_quantity, recipe_yield)
             
             # Extract time for this recipe

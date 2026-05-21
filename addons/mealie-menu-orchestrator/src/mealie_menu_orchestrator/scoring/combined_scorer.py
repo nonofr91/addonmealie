@@ -296,11 +296,26 @@ class CombinedScorer:
 
         return 0.7  # No season tag = neutral
 
-    def _calculate_portion_fit_score(self, recipe_yield: int) -> float:
+    def _calculate_portion_fit_score(self, recipe_yield) -> float:
         """
         Calculate portion fit score based on recipeYield vs household_size.
         Priority: monotonie, so this score has low impact.
         """
+        # Convert recipe_yield to int if it's a string (e.g., "4 portions" -> 4)
+        try:
+            if isinstance(recipe_yield, str):
+                # Extract first number from string (e.g., "4 portions" -> 4)
+                import re
+                match = re.search(r'\d+', recipe_yield)
+                if match:
+                    recipe_yield = int(match.group())
+                else:
+                    recipe_yield = self.household_size  # Fallback
+            else:
+                recipe_yield = int(recipe_yield) if recipe_yield else self.household_size
+        except (ValueError, TypeError):
+            recipe_yield = self.household_size  # Fallback on error
+
         if recipe_yield == self.household_size:
             return 1.0  # Perfect match
         elif recipe_yield > self.household_size:
