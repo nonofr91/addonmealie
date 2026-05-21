@@ -75,7 +75,7 @@ class MenuOrchestrator:
         recipes = self.mealie_client.get_all_recipes()
         recipe_slugs = [r.get("slug") for r in recipes if r.get("slug")]
 
-        # Build metadata dict: slug → {tags, categories, rating, time} for season, course, rating, time filtering
+        # Build metadata dict: slug → {tags, categories, rating, time, recipeYield} for season, course, rating, time, portion filtering
         recipe_metadata: dict[str, dict] = {}
         for r in recipes:
             slug = r.get("slug")
@@ -87,6 +87,7 @@ class MenuOrchestrator:
                     "totalTime": r.get("totalTime"),
                     "prepTime": r.get("prepTime"),
                     "cookTime": r.get("cookTime"),
+                    "recipeYield": r.get("recipeYield", 1),  # Portions yield from recipe
                 }
 
         logger.info("Found %d recipes to consider", len(recipe_slugs))
@@ -107,6 +108,9 @@ class MenuOrchestrator:
         # Set household profiles in scorer for pathology-aware nutrition scoring
         if household_profiles:
             self.scorer.set_household_profiles(household_profiles)
+
+        # Set household size for portion fit scoring
+        self.scorer.set_household_size(request.default_household_size)
 
         # Get menu history for variety (from Mealie mealplans)
         menu_history = self._get_menu_history(request.start_date)
@@ -299,9 +303,11 @@ class MenuOrchestrator:
             if not recipe:
                 continue
             
-            # Calculate quantity
+            # Calculate quantity (adapt to recipeYield to avoid planning more portions than available)
             meal_key = f"{date.isoformat()}_{meal_type.value}"
-            quantity = quantity_overrides.get(meal_key, household_size) if quantity_overrides else household_size
+            base_quantity = quantity_overrides.get(meal_key, household_size) if quantity_overrides else household_size
+            recipe_yield = recipe_meta.get("recipeYield", household_size)
+            quantity = min(base_quantity, recipe_yield)
             
             # Extract time for this recipe
             recipe_meta = recipe_metadata.get(best_slug, {})

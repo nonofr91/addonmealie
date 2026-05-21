@@ -40,10 +40,15 @@ class CombinedScorer:
         self.nutrition_client = nutrition_client
         self.budget_client = budget_client
         self.household_profiles: Optional[dict] = None
+        self.household_size: int = 1  # Default, can be set via set_household_size
 
     def set_household_profiles(self, profiles: dict) -> None:
         """Set household profiles for pathology-aware nutrition scoring."""
         self.household_profiles = profiles
+
+    def set_household_size(self, size: int) -> None:
+        """Set household size for portion fit scoring."""
+        self.household_size = size
 
     def score_recipe(
         self,
@@ -73,6 +78,7 @@ class CombinedScorer:
             "season": 0.0,
             "rating": 0.0,
             "time": 0.0,
+            "portion_fit": 0.0,
             "combined": 0.0,
         }
 
@@ -123,6 +129,14 @@ class CombinedScorer:
             scores["time"] = self._normalize_time_score(total_time_minutes)
             available_criteria.append("time")
 
+        # Portion fit score (if recipeYield available)
+        if recipe_metadata and recipe_metadata.get("recipeYield"):
+            recipe_yield = recipe_metadata.get("recipeYield", self.household_size)
+            scores["portion_fit"] = self._calculate_portion_fit_score(recipe_yield)
+            available_criteria.append("portion_fit")
+        else:
+            scores["portion_fit"] = 1.0  # Neutral if no recipeYield
+
         # Calculate combined score as equal average of available criteria
         if available_criteria:
             scores["combined"] = sum(scores[c] for c in available_criteria) / len(available_criteria)
@@ -130,7 +144,7 @@ class CombinedScorer:
             scores["combined"] = 0.0
 
         logger.debug(
-            "Recipe %s scores: nutrition=%.2f budget=%.2f variety=%.2f season=%.2f rating=%.2f time=%.2f combined=%.2f",
+            "Recipe %s scores: nutrition=%.2f budget=%.2f variety=%.2f season=%.2f rating=%.2f time=%.2f portion_fit=%.2f combined=%.2f",
             recipe_slug,
             scores["nutrition"],
             scores["budget"],
@@ -138,6 +152,7 @@ class CombinedScorer:
             scores["season"],
             scores["rating"],
             scores["time"],
+            scores["portion_fit"],
             scores["combined"],
         )
 
@@ -280,6 +295,21 @@ class CombinedScorer:
             return 0.1  # Tagged for a different season
 
         return 0.7  # No season tag = neutral
+
+    def _calculate_portion_fit_score(self, recipe_yield: int) -> float:
+        """
+        Calculate portion fit score based on recipeYield vs household_size.
+        Priority: monotonie, so this score has low impact.
+        """
+        if recipe_yield == self.household_size:
+            return 1.0  # Perfect match
+        elif recipe_yield > self.household_size:
+            # Slight penalty for surplus (waste)
+            ratio = self.household_size / recipe_yield
+            return 0.8 + (0.2 * ratio)  # 0.8 to 1.0
+        else:
+            # Penalty for insufficient portions
+            return 0.6
 
     def rank_recipes(
         self,
