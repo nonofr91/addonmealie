@@ -1,6 +1,7 @@
 """Mistral AI provider implementation."""
 
 import os
+import time
 from typing import Dict, Any
 
 from ..base import AIProvider
@@ -35,14 +36,45 @@ class MistralProvider(AIProvider):
         """
         try:
             from mistralai.client import Mistral
+            import httpx
 
             client = Mistral(api_key=self.api_key)
-            response = client.chat.complete(
-                model=self.model,
-                messages=[{"role": "user", "content": prompt}],
-                **kwargs
-            )
-            return response.choices[0].message.content
+
+            max_retries = 5
+            base_delay = 1.0
+
+            for attempt in range(max_retries):
+                try:
+                    response = client.chat.complete(
+                        model=self.model,
+                        messages=[{"role": "user", "content": prompt}],
+                        **kwargs
+                    )
+                    return response.choices[0].message.content
+                except httpx.HTTPStatusError as e:
+                    if e.response.status_code == 429:
+                        if attempt < max_retries - 1:
+                            delay = base_delay * (2 ** attempt)
+                            print(f"⏳ Rate limité (429), retry dans {delay}s (tentative {attempt + 1}/{max_retries})")
+                            time.sleep(delay)
+                            continue
+                        else:
+                            print(f"⚠️ Max retries atteint pour rate limiting")
+                            raise
+                    else:
+                        raise
+                except Exception as e:
+                    if "429" in str(e) or "rate limit" in str(e).lower():
+                        if attempt < max_retries - 1:
+                            delay = base_delay * (2 ** attempt)
+                            print(f"⏳ Rate limité, retry dans {delay}s (tentative {attempt + 1}/{max_retries})")
+                            time.sleep(delay)
+                            continue
+                        else:
+                            print(f"⚠️ Max retries atteint pour rate limiting")
+                            raise
+                    raise
+
         except ImportError:
             raise ImportError(
                 "Mistral package not installed. Install it with: pip install mistralai"
