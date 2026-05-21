@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mealie-import-orchestrator"
-version = "0.6.4"
-description = "External addon orchestrating the canonical Mealie import workflow with integrated nutrition analysis, ingredient management, and image analysis"
+version = "0.6.5"
+description = "External addon orchestrating the canonical Mealie import workflow with integrated nutrition analysis, ingredient management, image analysis, and AI categorization"
 requires-python = ">=3.12"
 dependencies = [
     "python-dotenv>=0.20.0",
@@ -16,6 +16,7 @@ dependencies = [
     "streamlit>=1.34.0",
     "httpx>=0.27.0",
     "pydantic>=2.0.0",
+    "mistralai>=0.0.9",
 ]
 
 [project.optional-dependencies]
