@@ -2,7 +2,7 @@ version: "3.8"
 
 services:
   menu-orchestrator-api:
-    image: 'ghcr.io/nonofr91/mealie-menu-orchestrator:menu-orchestrator-v0.1.21'
+    image: 'ghcr.io/nonofr91/mealie-menu-orchestrator:0.1.21'
     container_name: mealie-menu-orchestrator-api
     environment:
       - MEALIE_BASE_URL=${MEALIE_BASE_URL}
