@@ -39,6 +39,16 @@ except ImportError:
         IngredientManager = None
         ImageManager = None
 
+# Importer le module de catégorisation IA
+try:
+    from ..ai.category_classifier import CategoryClassifier
+except ImportError:
+    try:
+        from ai.category_classifier import CategoryClassifier
+    except ImportError:
+        print("⚠️ Module de catégorisation IA non disponible")
+        CategoryClassifier = None
+
 # MCP mealie-test disponibles via wrapper
 MCP_AVAILABLE = True  # Les MCP mealie-test sont disponibles via le wrapper
 
@@ -85,6 +95,14 @@ class MealieImporterMCP:
             self.image_manager = ImageManager(ai_provider=ai_provider)
         else:
             self.image_manager = None
+        
+        # Initialiser CategoryClassifier si disponible
+        if CategoryClassifier:
+            self.category_classifier = CategoryClassifier()
+            print("✅ CategoryClassifier initialisé")
+        else:
+            self.category_classifier = None
+            print("⚠️ CategoryClassifier non disponible")
         
         # Cache des foods/units existants
         self.existing_foods = []
@@ -501,8 +519,9 @@ class MealieImporterMCP:
                 "recipeInstructions": formatted_instructions,
                 
                 # Catégories et tags (format API 3.14)
-                "recipeCategory": structured_recipe.get("recipeCategory", []),
-                "tags": structured_recipe.get("tags", []),
+                # AI Categorization: use AI if category is missing
+                "recipeCategory": self._get_recipe_category(structured_recipe),
+                "tags": self._get_recipe_tags(structured_recipe),
                 
                 # Image (prendre la première image si disponible)
                 "image": self._get_image_url(structured_recipe),
@@ -556,6 +575,66 @@ class MealieImporterMCP:
         except Exception as e:
             print(f"   ⚠️ Erreur extraction image: {e}")
             return ""
+    
+    def _get_recipe_category(self, structured_recipe: Dict) -> List:
+        """Get recipe category, using AI if available (overrides heuristic default).
+        
+        Args:
+            structured_recipe: Recipe data
+            
+        Returns:
+            List of category names
+        """
+        recipe_category = structured_recipe.get("recipeCategory", [])
+        
+        # Cache classification on the recipe to avoid duplicate AI calls
+        if self.category_classifier and "_ai_classification" not in structured_recipe:
+            print(f"   🤖 Classification IA de la catégorie...")
+            structured_recipe["_ai_classification"] = self.category_classifier.classify_recipe(structured_recipe)
+        
+        classification = structured_recipe.get("_ai_classification", {})
+        ai_category = classification.get("category")
+        ai_confidence = classification.get("confidence", 0)
+        
+        if ai_category and ai_confidence >= 0.6:
+            # AI is confident → override heuristic category
+            if recipe_category and recipe_category != [ai_category]:
+                print(f"   🔄 Catégorie remplacée: {recipe_category} → {ai_category} (confiance: {ai_confidence:.2f})")
+            else:
+                print(f"   ✅ Catégorie IA: {ai_category} (confiance: {ai_confidence:.2f})")
+            recipe_category = [ai_category]
+        elif recipe_category:
+            print(f"   📋 Catégorie originale conservée: {recipe_category} (IA peu confiante: {ai_confidence:.2f})")
+        elif ai_category:
+            # No original category and low confidence — still use AI as fallback
+            recipe_category = [ai_category]
+            print(f"   ⚠️ Catégorie IA (faible confiance): {ai_category} ({ai_confidence:.2f})")
+        
+        return recipe_category
+    
+    def _get_recipe_tags(self, structured_recipe: Dict) -> List:
+        """Get recipe tags, adding AI-generated seasonality.
+        
+        Args:
+            structured_recipe: Recipe data
+            
+        Returns:
+            List of tag names
+        """
+        tags = structured_recipe.get("tags", []) if structured_recipe.get("tags") else []
+        
+        # Reuse cached classification if available
+        classification = structured_recipe.get("_ai_classification")
+        if classification is None and self.category_classifier:
+            classification = self.category_classifier.classify_recipe(structured_recipe)
+            structured_recipe["_ai_classification"] = classification
+        
+        if classification and classification.get("seasonality"):
+            if classification["seasonality"] not in tags:
+                tags.append(classification["seasonality"])
+                print(f"   🏷️  Tag saisonnalité ajouté: {classification['seasonality']}")
+        
+        return tags
     
     @staticmethod
     def _normalize_yield_label(structured_recipe: Dict) -> str:
