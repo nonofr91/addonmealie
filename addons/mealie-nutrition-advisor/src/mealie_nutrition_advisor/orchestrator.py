@@ -69,7 +69,7 @@ class NutritionOrchestrator:
                 base_url=self.config.mealie_base_url,
                 api_key=self.config.mealie_api_key
             ) as client:
-                recipes = client.get_recipes()
+                recipes = client.get_all_recipes()
 
                 without_nutrition = []
                 with_nutrition = []
