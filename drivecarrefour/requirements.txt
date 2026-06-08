@@ -20,4 +20,4 @@ pydantic>=2.13.4
 python-multipart>=0.0.29
 
 # Logging
-structlog>=25.5.0
+structlog>=26.1.0
